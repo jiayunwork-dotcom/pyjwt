@@ -24,8 +24,15 @@ from .exceptions import (
     PyJWKError,
     PyJWKSetError,
     PyJWTError,
+    UntrustedIssuerError,
 )
 from .jwks_client import PyJWKClient
+from .trusted_issuers import (
+    TrustedIssuer,
+    TrustedIssuerRegistry,
+    decode_complete_trusted,
+    decode_trusted,
+)
 from .warnings import InsecureKeyLengthWarning
 
 __version__ = "2.15.1"
@@ -49,8 +56,12 @@ __all__ = [
     "PyJWKClient",
     "PyJWK",
     "PyJWKSet",
+    "TrustedIssuer",
+    "TrustedIssuerRegistry",
     "decode",
     "decode_complete",
+    "decode_trusted",
+    "decode_complete_trusted",
     "encode",
     "get_unverified_header",
     "register_algorithm",
@@ -75,4 +86,5 @@ __all__ = [
     "PyJWKError",
     "PyJWKSetError",
     "PyJWTError",
+    "UntrustedIssuerError",
 ]

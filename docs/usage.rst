@@ -518,6 +518,63 @@ an error.
 requests. See :class:`~jwt.PyJWKClient` in the API reference for details on
 the caching parameters.
 
+Decoding tokens from multiple trusted issuers
+---------------------------------------------
+
+A gateway that accepts tokens from several identity providers must not pick a
+key set based on unverified token data. ``kid`` values are only unique within
+a single provider's key set, so two providers can legitimately publish the
+same ``kid`` for different keys. Looking a key up in the wrong provider's set
+(possibly verifying it in the process) is therefore a real failure mode.
+
+The :class:`~jwt.TrustedIssuerRegistry` makes the issuer a first-class input.
+Each :class:`~jwt.TrustedIssuer` binds the exact ``iss`` string, the JWKS
+location, the allowed signing algorithms, and the audience(s) it may address.
+
+.. code-block:: python
+
+    import jwt
+
+    registry = jwt.TrustedIssuerRegistry(
+        [
+            jwt.TrustedIssuer(
+                issuer="https://issuer-a.example",
+                jwks_uri="https://issuer-a.example/.well-known/jwks.json",
+                algorithms=["RS256"],
+                audiences=["expenses-api"],
+            ),
+            jwt.TrustedIssuer(
+                issuer="https://issuer-b.example",
+                jwks_uri="https://issuer-b.example/.well-known/jwks.json",
+                algorithms=["ES256", "ES384"],
+                audiences=["expenses-api", "reports-api"],
+            ),
+        ]
+    )
+
+    claims = jwt.decode_trusted(token, registry)
+
+``decode_trusted`` parses the token once, resolves ``iss`` against the
+registry *before* contacting any JWKS endpoint, checks that the header ``alg``
+is in that issuer's allowed set (``none`` is never accepted), and only then
+looks up ``kid`` in that issuer's own key set. ``jku``, ``x5u`` and embedded
+``jwk`` headers are rejected, so a token cannot redirect the lookup to an
+unregistered location. ``iss``, ``aud``, ``exp`` and ``nbf`` are all validated
+from the same parse that produced the signature.
+
+Each issuer owns its own ``PyJWKClient`` and cache. An unknown ``kid``
+triggers at most one forced refresh per issuer per cooldown window (30
+seconds by default), and concurrent lookups share that single fetch. If the
+refresh fails, the issuer's previously cached keys are retained; no other
+issuer's cache is affected, and the lookup never falls back to another
+issuer's keys.
+
+``decode_complete_trusted`` returns the same mapping as ``decode_complete``
+plus an ``issuer`` entry naming the resolved :class:`~jwt.TrustedIssuer`.
+
+The existing single-key and single-client ``jwt.decode`` /
+``PyJWKClient`` APIs are unchanged.
+
 OIDC Login Flow
 ---------------
 

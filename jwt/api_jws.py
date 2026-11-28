@@ -249,6 +249,37 @@ class PyJWS:
                 'It is required that you pass in a value for the "algorithms" argument when calling decode().'
             )
 
+        payload, signing_input, header, signature = self._decode_components(
+            jwt, detached_payload=detached_payload
+        )
+
+        if verify_signature:
+            self._verify_signature(
+                signing_input,
+                header,
+                signature,
+                key,
+                algorithms,
+                options=merged_options,
+            )
+
+        return {
+            "payload": payload,
+            "header": header,
+            "signature": signature,
+        }
+
+    def _decode_components(
+        self, jwt: str | bytes, detached_payload: bytes | None = None
+    ) -> tuple[bytes, bytes, dict[str, Any], bytes]:
+        """Load and validate the header, payload and signature of a token.
+
+        Returns the payload, signing input, header and signature as one
+        consistently-parsed set. Callers that need to choose a verification
+        key from the header must use the header returned here for that
+        decision as well as for verification, so that no second parse can
+        disagree with the first.
+        """
         payload, signing_input, header, signature = self._load(jwt)
 
         self._validate_headers(header)
@@ -274,21 +305,7 @@ class PyJWS:
             payload = detached_payload
             signing_input = b".".join([signing_input.rsplit(b".", 1)[0], payload])
 
-        if verify_signature:
-            self._verify_signature(
-                signing_input,
-                header,
-                signature,
-                key,
-                algorithms,
-                options=merged_options,
-            )
-
-        return {
-            "payload": payload,
-            "header": header,
-            "signature": signature,
-        }
+        return payload, signing_input, header, signature
 
     def decode(
         self,

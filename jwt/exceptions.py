@@ -44,6 +44,13 @@ class InvalidIssuerError(InvalidTokenError):
     pass
 
 
+class UntrustedIssuerError(InvalidIssuerError):
+    """Raised when a token's ``iss`` claim is missing or does not name a
+    registered trusted issuer, so no keys may be fetched for it."""
+
+    pass
+
+
 class InvalidIssuedAtError(InvalidTokenError):
     """Raised when a token's ``iat`` claim is non-numeric"""
 

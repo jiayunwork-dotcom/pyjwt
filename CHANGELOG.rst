@@ -7,6 +7,20 @@ This project adheres to `Semantic Versioning <https://semver.org/>`__.
 `Unreleased <https://github.com/jpadilla/pyjwt/compare/2.15.1...HEAD>`__
 -------------------------------------------------------------------------
 
+Added
+~~~~~
+
+- Add ``TrustedIssuer``, ``TrustedIssuerRegistry``, ``decode_trusted`` and
+  ``decode_complete_trusted`` for gateways that accept tokens from several
+  identity providers. Each registered issuer binds its own ``iss``, JWKS
+  location, allowed algorithms and audience, so key selection by ``kid``
+  happens only inside the resolved issuer's key set. ``jku``/``x5u``/embedded
+  ``jwk`` headers are rejected, an unregistered ``iss`` fails before any
+  remote fetch, ``none`` is never accepted, and each issuer has an isolated
+  key cache with a per-issuer unknown-``kid`` refresh cooldown.
+- Add ``UntrustedIssuerError``, raised when a token's ``iss`` is missing or not
+  registered with a trusted issuer registry.
+
 Fixed
 ~~~~~
 

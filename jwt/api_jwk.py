@@ -129,6 +129,17 @@ class PyJWK:
         return self._jwk_data.get("kid", None)
 
     @property
+    def declared_algorithm(self) -> str | None:
+        """The `alg` property from the JWK, or ``None`` if the key has none.
+
+        Unlike :attr:`algorithm_name`, this does not fall back to an
+        algorithm inferred from ``kty``/``crv``.
+
+        :rtype: str or None
+        """
+        return self._jwk_data.get("alg", None)
+
+    @property
     def public_key_use(self) -> str | None:
         """The `use` property from the JWK.
 

@@ -34,6 +34,17 @@ API Reference
     :class-doc-from: init
     :members:
 
+.. autofunction:: decode_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None) -> dict[str, typing.Any]
+
+.. autofunction:: decode_complete_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None) -> dict[str, typing.Any]
+
+.. autoclass:: TrustedIssuer
+    :class-doc-from: init
+    :members:
+
+.. autoclass:: TrustedIssuerRegistry
+    :members:
+
 .. note:: TODO: Finish documenting PyJWS class
 .. module:: jwt.api_jws
 
