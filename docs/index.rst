@@ -44,6 +44,7 @@ Index
 
     installation
     usage
+    replay_guard
     faq
     algorithms
     api

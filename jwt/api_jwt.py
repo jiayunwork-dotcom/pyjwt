@@ -20,6 +20,7 @@ from .exceptions import (
     InvalidSubjectError,
     MissingRequiredClaimError,
 )
+from .replay import ReplayGuard, validate_replay_claims, validate_replay_policy
 from .warnings import RemovedInPyjwt3Warning
 
 if TYPE_CHECKING or bool(os.getenv("SPHINX_BUILD", "")):
@@ -189,6 +190,7 @@ class PyJWT:
         issuer: str | Container[str] | None = None,
         subject: str | None = None,
         leeway: float | timedelta = 0,
+        replay_guard: ReplayGuard | None = None,
         # kwargs
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -226,6 +228,12 @@ class PyJWT:
         :type issuer: str or typing.Container[str] or None
         :param leeway: a time margin in seconds for the expiration check
         :type leeway: float or datetime.timedelta
+        :param replay_guard: optional :class:`jwt.ReplayGuard` enforcing that
+            each ``(iss, jti)`` is consumed at most once across all entry
+            points, processes and restarts.  When supplied, signature, issuer
+            and expiration verification stay enabled, ``leeway`` must be zero
+            and ``issuer`` must be a non-empty string.
+        :type replay_guard: jwt.ReplayGuard or None
         :rtype: dict[str, typing.Any]
         :returns: Decoded JWT with the JOSE Header on the key ``header``, the JWS
          Payload on the key ``payload``, and the JWS Signature on the key ``signature``.
@@ -258,6 +266,18 @@ class PyJWT:
 
         merged_options = self._merge_options(options)
 
+        # A replay guard may only run with the full verification chain
+        # enabled and an exact, non-empty expected issuer.  Validate the
+        # configuration before touching the token so misconfiguration is a
+        # deterministic ValueError regardless of the token's contents.
+        replay = validate_replay_policy(
+            replay_guard,
+            merged_options=merged_options,
+            leeway=leeway,
+            issuer=issuer,
+            require_issuer_string=True,
+        )
+
         sig_options: SigOptions = {
             "verify_signature": verify_signature,
             "enforce_minimum_key_length": merged_options.get(
@@ -274,6 +294,19 @@ class PyJWT:
 
         payload = self._decode_payload(decoded)
 
+        now_override: float | None = None
+        replay_clock_now: int | None = None
+        if replay is not None:
+            # One clock reading per invocation feeds both the original time
+            # checks' basis and the atomic consumption transaction.
+            replay_clock_now = replay.read_clock()
+            # Strict guard-specific claim shapes (also rejects alg "none").
+            validate_replay_claims(payload, decoded["header"])
+            # The time checks use max(this clock reading, the last committed
+            # consumption time in the shared state file), which is what makes
+            # clock rollback unable to reopen the replay window.
+            now_override = float(replay.time_basis(replay_clock_now))
+
         self._validate_claims(
             payload,
             merged_options,
@@ -281,7 +314,20 @@ class PyJWT:
             issuer=issuer,
             leeway=leeway,
             subject=subject,
+            now_override=now_override,
         )
+
+        if replay is not None:
+            # All checks passed: the serialized transaction records the
+            # consumption, reclaims expired records and advances the time
+            # bound in one commit.  Claims are delivered only after this
+            # returns successfully.
+            replay.consume(
+                iss=payload["iss"],
+                jti=payload["jti"],
+                exp=payload["exp"],
+                clock_now=replay_clock_now,
+            )
 
         decoded["payload"] = payload
         return decoded
@@ -318,6 +364,7 @@ class PyJWT:
         subject: str | None = None,
         issuer: str | Container[str] | None = None,
         leeway: float | timedelta = 0,
+        replay_guard: ReplayGuard | None = None,
         # kwargs
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -356,6 +403,10 @@ class PyJWT:
         :type issuer: str or typing.Container[str] or None
         :param leeway: a time margin in seconds for the expiration check
         :type leeway: float or datetime.timedelta
+        :param replay_guard: optional :class:`jwt.ReplayGuard` enforcing
+            one-time use of each ``(iss, jti)`` across all decode entry
+            points, processes and restarts.
+        :type replay_guard: jwt.ReplayGuard or None
         :rtype: dict[str, typing.Any]
         :returns: the JWT claims
         """
@@ -378,6 +429,7 @@ class PyJWT:
             subject=subject,
             issuer=issuer,
             leeway=leeway,
+            replay_guard=replay_guard,
         )
         return cast(dict[str, Any], decoded["payload"])
 
@@ -389,6 +441,7 @@ class PyJWT:
         issuer: Container[str] | str | None = None,
         subject: str | None = None,
         leeway: float | timedelta = 0,
+        now_override: float | None = None,
     ) -> None:
         if isinstance(leeway, timedelta):
             leeway = leeway.total_seconds()
@@ -398,7 +451,14 @@ class PyJWT:
 
         self._validate_required_claims(payload, options["require"])
 
-        now = datetime.now(tz=timezone.utc).timestamp()
+        # A replay guard supplies the monotonic time basis
+        # max(clock reading, last committed consumption time); without one the
+        # check uses the wall clock exactly as before.
+        now = (
+            datetime.now(tz=timezone.utc).timestamp()
+            if now_override is None
+            else now_override
+        )
 
         if "iat" in payload and options["verify_iat"]:
             self._validate_iat(payload, now, leeway)

@@ -42,6 +42,7 @@ from .exceptions import (
     UntrustedIssuerError,
 )
 from .jwks_client import PyJWKClient
+from .replay import ReplayGuard, validate_replay_claims, validate_replay_policy
 
 if TYPE_CHECKING:
     from ssl import SSLContext
@@ -283,6 +284,7 @@ def decode_complete_trusted(
     detached_payload: bytes | None = None,
     leeway: float | timedelta = 0,
     subject: str | None = None,
+    replay_guard: ReplayGuard | None = None,
 ) -> dict[str, Any]:
     """Verify a token against a registry of trusted issuers.
 
@@ -303,6 +305,10 @@ def decode_complete_trusted(
     :param detached_payload: payload for RFC 7797 detached tokens.
     :param leeway: clock-skew leeway for ``exp``/``nbf``/``iat``.
     :param subject: optional expected ``sub`` claim.
+    :param replay_guard: optional :class:`~jwt.ReplayGuard` enforcing that each
+        ``(iss, jti)`` is consumed at most once across the fixed-key and
+        trusted-issuer entry points, processes and restarts.  With a guard,
+        ``leeway`` must be zero and the expiration check stays enabled.
     :returns: a dict with ``header``, ``payload``, ``signature`` and the
         resolved ``issuer`` (:class:`TrustedIssuer`).
     :raises UntrustedIssuerError: if ``iss`` is missing or not registered.
@@ -314,6 +320,21 @@ def decode_complete_trusted(
     if not isinstance(registry, TrustedIssuerRegistry):
         raise TypeError("registry must be a TrustedIssuerRegistry")
 
+    jwt_obj = PyJWT()
+    # The three enforced options default to True; the loop above rejects any
+    # attempt to turn them off, so the merged options already enforce them.
+    merged_options = jwt_obj._merge_options(options)
+
+    # Guard configuration is checked before any network key fetch so a
+    # misconfigured guard fails fast without touching a JWKS endpoint.
+    replay = validate_replay_policy(
+        replay_guard,
+        merged_options=merged_options,
+        leeway=leeway,
+        issuer=None,
+        require_issuer_string=False,
+    )
+
     enforced = ("verify_signature", "verify_iss", "verify_aud")
     if options is not None:
         raw_options = cast(dict[str, Any], options)
@@ -323,11 +344,6 @@ def decode_complete_trusted(
                     f"trusted issuer decoding always enforces {name!r}; "
                     "it cannot be disabled"
                 )
-
-    jwt_obj = PyJWT()
-    # The three enforced options default to True; the loop above rejects any
-    # attempt to turn them off, so the merged options already enforce them.
-    merged_options = jwt_obj._merge_options(options)
 
     claims, signing_input, header, signature = _parse_once(
         jwt_obj, jwt, detached_payload
@@ -410,6 +426,17 @@ def decode_complete_trusted(
     else:
         audience = list(trusted_issuer.audiences)
 
+    now_override: float | None = None
+    replay_clock_now: int | None = None
+    if replay is not None:
+        # One clock reading per invocation feeds the time checks and the
+        # atomic consumption transaction.
+        replay_clock_now = replay.read_clock()
+        # Strict guard-specific claim shapes (alg "none" is already rejected
+        # above for registered issuers).
+        validate_replay_claims(claims, header)
+        now_override = float(replay.time_basis(replay_clock_now))
+
     jwt_obj._validate_claims(
         claims,
         merged_options,
@@ -417,7 +444,18 @@ def decode_complete_trusted(
         issuer=trusted_issuer.issuer,
         leeway=leeway,
         subject=subject,
+        now_override=now_override,
     )
+
+    if replay is not None:
+        # Commit the one-time consumption (with expired-record reclamation
+        # and the monotonic time bound) before delivering the claims.
+        replay.consume(
+            iss=claims["iss"],
+            jti=claims["jti"],
+            exp=claims["exp"],
+            clock_now=replay_clock_now,
+        )
 
     return {
         "payload": claims,
@@ -434,6 +472,7 @@ def decode_trusted(
     detached_payload: bytes | None = None,
     leeway: float | timedelta = 0,
     subject: str | None = None,
+    replay_guard: ReplayGuard | None = None,
 ) -> dict[str, Any]:
     """Verify a token against trusted issuers and return its claims.
 
@@ -447,5 +486,6 @@ def decode_trusted(
         detached_payload=detached_payload,
         leeway=leeway,
         subject=subject,
+        replay_guard=replay_guard,
     )
     return cast(dict[str, Any], decoded["payload"])

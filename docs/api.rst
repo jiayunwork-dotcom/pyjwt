@@ -5,9 +5,9 @@ API Reference
 
 .. autofunction:: encode(payload, key, algorithm="HS256", headers=None, json_encoder=None) -> str
 
-.. autofunction:: decode(jwt, key="", algorithms=None, options=None, audience=None, issuer=None, leeway=0) -> dict[str, typing.Any]
+.. autofunction:: decode(jwt, key="", algorithms=None, options=None, audience=None, issuer=None, leeway=0, replay_guard=None) -> dict[str, typing.Any]
 
-.. autofunction:: decode_complete(jwt, key="", algorithms=None, options=None, verify=None, detached_payload=None, audience=None, issuer=None, subject=None, leeway=0) -> dict[str, typing.Any]
+.. autofunction:: decode_complete(jwt, key="", algorithms=None, options=None, verify=None, detached_payload=None, audience=None, issuer=None, subject=None, leeway=0, replay_guard=None) -> dict[str, typing.Any]
 
 .. autoclass:: PyJWT
     :class-doc-from: init
@@ -34,9 +34,13 @@ API Reference
     :class-doc-from: init
     :members:
 
-.. autofunction:: decode_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None) -> dict[str, typing.Any]
+.. autofunction:: decode_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None, replay_guard=None) -> dict[str, typing.Any]
 
-.. autofunction:: decode_complete_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None) -> dict[str, typing.Any]
+.. autofunction:: decode_complete_trusted(jwt, registry, options=None, detached_payload=None, leeway=0, subject=None, replay_guard=None) -> dict[str, typing.Any]
+
+.. autoclass:: ReplayGuard
+    :class-doc-from: init
+    :members:
 
 .. autoclass:: TrustedIssuer
     :class-doc-from: init

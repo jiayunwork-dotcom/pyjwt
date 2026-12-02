@@ -10,6 +10,7 @@ include ruff.toml
 include tox.ini
 include jwt/py.typed
 graft docs
+graft examples
 graft tests
 exclude codecov.yml
 prune .oss-scanner

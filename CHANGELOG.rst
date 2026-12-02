@@ -20,6 +20,19 @@ Added
   key cache with a per-issuer unknown-``kid`` refresh cooldown.
 - Add ``UntrustedIssuerError``, raised when a token's ``iss`` is missing or not
   registered with a trusted issuer registry.
+- Add ``jwt.ReplayGuard`` and the ``replay_guard`` parameter to
+  ``decode``, ``decode_complete``, ``decode_trusted`` and
+  ``decode_complete_trusted`` for one-time JWT enforcement across gateway
+  entry points, threads, processes and restarts. The guard stores consumed
+  ``(iss, jti)`` records (keyed by issuer, retained until ``exp``), a
+  persistent capacity cap and a monotonic time lower bound in a local JSON
+  state file; check-and-commit transactions are serialized with a thread lock
+  plus ``flock`` and committed atomically. Reusing a still-valid identifier
+  raises ``jwt.ReplayedTokenError``; a full store of valid records or a
+  state-file failure raises ``jwt.ReplayStoreError``. Guard-protected decodes
+  require signature/issuer/expiry checks and zero leeway, a non-empty string
+  ``issuer`` on the fixed-key entries, and strict non-empty string
+  ``iss``/``jti`` plus non-negative integer ``exp`` claims.
 
 Fixed
 ~~~~~

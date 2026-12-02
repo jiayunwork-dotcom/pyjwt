@@ -24,9 +24,12 @@ from .exceptions import (
     PyJWKError,
     PyJWKSetError,
     PyJWTError,
+    ReplayStoreError,
+    ReplayedTokenError,
     UntrustedIssuerError,
 )
 from .jwks_client import PyJWKClient
+from .replay import ReplayGuard
 from .trusted_issuers import (
     TrustedIssuer,
     TrustedIssuerRegistry,
@@ -56,6 +59,7 @@ __all__ = [
     "PyJWKClient",
     "PyJWK",
     "PyJWKSet",
+    "ReplayGuard",
     "TrustedIssuer",
     "TrustedIssuerRegistry",
     "decode",
@@ -86,5 +90,7 @@ __all__ = [
     "PyJWKError",
     "PyJWKSetError",
     "PyJWTError",
+    "ReplayStoreError",
+    "ReplayedTokenError",
     "UntrustedIssuerError",
 ]

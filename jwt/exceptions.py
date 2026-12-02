@@ -118,3 +118,18 @@ class InvalidJTIError(InvalidTokenError):
     """Raised when a token's ``jti`` claim is not a string"""
 
     pass
+
+
+class ReplayedTokenError(InvalidTokenError):
+    """Raised when a token carrying a ``(iss, jti)`` pair that has already
+    been consumed through a :class:`jwt.ReplayGuard` is presented again while
+    the stored record is still valid."""
+
+    pass
+
+
+class ReplayStoreError(PyJWTError):
+    """Raised when the replay state file cannot be opened, read, or committed
+    atomically, or when the stored state is unusable."""
+
+    pass
